@@ -1197,6 +1197,7 @@ function renderSchedule(){
       ${meta?`<div class="runfoot"><p class="run-meta">${meta}</p>${editable?EDIT:""}</div>`:""}
       ${editable ? `<details class="runedit" style="margin-top:8px"><summary>Edit run</summary>
         <div class="grid" style="margin-top:10px">
+          <div><label for="d-${r.date}">Date</label><input id="d-${r.date}" type="date" value="${esc(r.date)}" data-f="date"></div>
           <div><label for="t-${r.date}">Time</label><input id="t-${r.date}" type="time" value="${esc(r.time)}" data-f="time"></div>
           <div style="align-self:end"><label class="check"><input type="checkbox" data-f="cancelled" ${r.cancelled?"checked":""}> Cancelled</label></div>
           <div class="full"><label for="n-${r.date}">Note</label><input id="n-${r.date}" type="text" value="${esc(r.note)}" data-f="note"></div>
@@ -1284,7 +1285,7 @@ function initSchedule(){
     if(cap && !cap.disabled){ e.stopPropagation(); openPicker(cap, art.dataset.date, Number(cap.dataset.cap)); return; }
     if(e.target.closest("[data-saverun]")){
       const f=k=>art.querySelector(`[data-f="${k}"]`);
-      schedCall("/api/run",{date:art.dataset.date, time:f("time").value, note:f("note").value, cancelled:f("cancelled").checked});
+      schedCall("/api/run",{date:art.dataset.date, newDate:f("date").value, time:f("time").value, note:f("note").value, cancelled:f("cancelled").checked});
     }
   });
 

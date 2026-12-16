@@ -60,6 +60,9 @@ export class Schedule extends DurableObject {
     try { this.sql.exec("ALTER TABLE routes ADD COLUMN lights INTEGER"); } catch {}
     // Who last changed a run's answers (anyone can change anyone's, so it's shown on the run).
     try { this.sql.exec("ALTER TABLE runs ADD COLUMN changed_by TEXT"); } catch {}
+    // A run moved to another date keeps its old row, marked moved, so the regular Wednesday/Sunday
+    // run is not added again on the old date. Moved rows are not shown.
+    try { this.sql.exec("ALTER TABLE runs ADD COLUMN moved INTEGER NOT NULL DEFAULT 0"); } catch {}
     // A run can have several leads. Move any single lead from the earlier version into the leads table.
     this.sql.exec("INSERT OR IGNORE INTO leads (date, captain) SELECT date, lead FROM runs WHERE lead IS NOT NULL");
     this.sql.exec("UPDATE runs SET lead = NULL WHERE lead IS NOT NULL");
@@ -79,6 +82,9 @@ export class Schedule extends DurableObject {
       this.sql.exec(`DELETE FROM avail WHERE status = 'no' AND date >= '2026-10-31'
                      AND date IN (SELECT date FROM runs WHERE changed_by IS NULL)
                      AND NOT EXISTS (SELECT 1 FROM leads l WHERE l.date = avail.date AND l.captain = avail.captain)`);
+    });
+    this.fixOnce("move-2027-01-03-to-01-10", () => {   // the 3 Jan Sunday run is on 10 Jan instead
+      if (this.sql.exec("SELECT 1 FROM runs WHERE date = '2027-01-03' AND moved = 0").toArray().length) this.moveRun("2027-01-03", "2027-01-10");
     });
   }
 
@@ -153,7 +159,7 @@ export class Schedule extends DurableObject {
     const leads = {};
     for (const l of this.sql.exec("SELECT l.date, l.captain FROM leads l JOIN captains c ON c.id = l.captain ORDER BY c.name COLLATE NOCASE").toArray()) (leads[l.date] ||= []).push(l.captain);
     const isKate = viewer.owner;   // only Kate (who runs the app) sees who changed a run last
-    const runs = this.sql.exec("SELECT date, time, note, cancelled, changed_by FROM runs ORDER BY date").toArray()
+    const runs = this.sql.exec("SELECT date, time, note, cancelled, changed_by FROM runs WHERE moved = 0 ORDER BY date").toArray()
       .map((r) => ({ date: r.date, time: r.time, note: r.note, cancelled: !!r.cancelled, leads: leads[r.date] || [], changedBy: isKate ? (r.changed_by || "") : "", avail: avail[r.date] || {} }));
     const me = this.me(viewer.name);
     return { me: { email: viewer.email, owner: isKate, captain: me ? { id: me.id, name: me.name, handle: me.handle || "" } : null }, captains, runs };
@@ -257,12 +263,33 @@ export class Schedule extends DurableObject {
     return this.listRoutes(viewer);
   }
 
-  saveRun(viewer, { date, time, note, cancelled }) {
+  saveRun(viewer, { date, newDate, time, note, cancelled }) {
     this.requireMe(viewer);
     if (!isDate(date) || !isTime(time)) throw new HttpError(400, "Please give a date and a time.");
+    if (newDate && newDate !== date) {
+      if (!isDate(newDate)) throw new HttpError(400, "Please give a date and a time.");
+      if (this.sql.exec("SELECT 1 FROM runs WHERE date = ? AND moved = 0", newDate).toArray().length)
+        throw new HttpError(400, "Please pick another date: there is already a run on that day.");
+      this.moveRun(date, newDate);
+      date = newDate;
+    }
     this.sql.exec(`INSERT INTO runs (date, time, note, cancelled) VALUES (?, ?, ?, ?)
                    ON CONFLICT(date) DO UPDATE SET time = excluded.time, note = excluded.note, cancelled = excluded.cancelled`,
       date, time, clean(note), cancelled ? 1 : 0);
+  }
+
+  // Move a run, with its answers, leads and route, to another date. The old row stays, marked moved.
+  moveRun(from, to) {
+    const r = this.sql.exec("SELECT time, note, cancelled, changed_by FROM runs WHERE date = ? AND moved = 0", from).toArray()[0];
+    if (!r) throw new HttpError(404, "No run on that date.");
+    this.sql.exec("DELETE FROM runs WHERE date = ?", to);   // only an old moved-away row can be there
+    this.sql.exec("INSERT INTO runs (date, time, note, cancelled, changed_by) VALUES (?, ?, ?, ?, ?)", to, r.time, r.note, r.cancelled, r.changed_by);
+    for (const t of ["avail", "leads"]) {
+      this.sql.exec(`DELETE FROM ${t} WHERE date = ?`, to);
+      this.sql.exec(`UPDATE ${t} SET date = ? WHERE date = ?`, to, from);
+    }
+    this.sql.exec("UPDATE routes SET run_date = ? WHERE run_date = ?", to, from);
+    this.sql.exec("UPDATE runs SET moved = 1, cancelled = 0, note = '' WHERE date = ?", from);
   }
 }
 
