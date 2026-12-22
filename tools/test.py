@@ -36,6 +36,10 @@ try:
         pg.wait_for_selector("#editor:not(.hidden)"); pg.wait_for_timeout(4000)
         check(pg.evaluate("M.ready") and not pg.evaluate("M.error"), "map loads")
         check(pg.inner_text("#distinfo").startswith("4.6 km"), f"distance read from GPX: {pg.inner_text('#distinfo')}")
+        fits = "(() => { const c=document.getElementById(\"routecard\").getBoundingClientRect(); return [...document.querySelectorAll(\"#distinfo .rmx\")].every(b=>b.getBoundingClientRect().right <= c.right-16); })()"
+        for w in (360, 390, 393):
+            pg.set_viewport_size({"width": w, "height": 844}); check(pg.evaluate(fits), f"route card: buttons stay inside at {w}px")
+        pg.set_viewport_size({"width": 390, "height": 844})
         check(pg.locator("#dist, #cropB, #beer, #capcard, #cap, #marker, #mapstyle").count() == 0, "removed: distance box, crop, FREE BEER switch, caption, marker, map style")
         check(pg.locator("#width, #simplify, #advanced, #color").count() == 0, "no line width / wobble sliders or colour buttons")
         check(pg.input_value("#title") == "THE LITTLE DIPPER" and pg.input_value("#date") >= "2026-11-04", f"title and date filled: {pg.input_value('#date')}")

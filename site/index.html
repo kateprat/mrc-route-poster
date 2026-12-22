@@ -262,16 +262,16 @@ footer a{color:inherit}
 /* Route card: second route from the saved routes (dropdown) or a GPX upload */
 .second select{flex:1;min-width:0;min-height:44px}
 .second .btn{flex:0 0 auto}
-/* Route card: one card for the post's route. Distance · climb · lights as plain text with a dot in the line's colour (a key to the post) */
-#routecard .sumrow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px}
+/* Route card: one card for the post's route. Distance, climb, lights as plain text with a dot in the line's colour (a key to the post) */
+#routecard .sumrow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px}
 #routecard .sumrow h2{margin:0}
 #routecard.two .sumrow{display:block}
 #routecard.two #distinfo{margin-top:12px}
-#distinfo{display:grid;gap:6px}
+#distinfo{display:grid;gap:6px;flex:1 0 auto}
 .lg{display:flex;align-items:center;gap:8px;font:900 14px/1.2 var(--sub);letter-spacing:.02em;color:var(--ink);white-space:nowrap}
 .lg>i{width:12px;height:12px;border-radius:50%;flex:0 0 auto}
 .lg .who{font:600 13px/1 var(--body);color:var(--muted);min-width:3.9em}
-.lg .sep{color:var(--muted);font-weight:400}
+.lg .sep{margin:0 -4px}
 .lg button.retry{appearance:none;border:0;background:none;padding:0;font:inherit;color:var(--accent);text-decoration:underline;cursor:pointer}
 .rmx{appearance:none;margin-left:auto;border:1.5px solid var(--line);background:transparent;color:var(--muted);border-radius:999px;width:32px;height:32px;
   font:600 14px/1 var(--body);cursor:pointer;display:grid;place-items:center;flex:0 0 auto}
@@ -390,7 +390,7 @@ dialog.qr .qrclose{appearance:none;display:block;margin:14px auto 0;border:1.5px
         <!-- invisible title field over the title: tap the title on the post and type, the post changes as you type -->
         <input id="title" type="text" class="titlehit" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" aria-label="Title">
       </div>
-      <p class="hint" id="posthint">Tap · drag · pinch</p>
+      <p class="hint" id="posthint">Tap, drag, pinch</p>
       <p class="status" id="status" role="status"></p>
       <div style="text-align:center"><button type="button" class="btn ghost hidden" id="beerreset">Reset layout</button></div>
     </div>
@@ -465,8 +465,8 @@ dialog.qr .qrclose{appearance:none;display:block;margin:14px auto 0;border:1.5px
     </div>
   </section>
 
-  <footer>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> · <a href="https://openmaptiles.org" target="_blank" rel="noopener">OpenMapTiles</a>
-    <span id="whoami" class="hidden"><br>Signed in as <strong id="whoemail"></strong> · <a href="/cdn-cgi/access/logout" id="signout">Sign out</a></span></footer>
+  <footer>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>, <a href="https://openmaptiles.org" target="_blank" rel="noopener">OpenMapTiles</a>
+    <span id="whoami" class="hidden"><br>Signed in as <strong id="whoemail"></strong>. <a href="/cdn-cgi/access/logout" id="signout">Sign out</a></span></footer>
 </div>
 
 <div id="statepick" class="statepick hidden" role="menu"></div>

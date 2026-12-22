@@ -645,10 +645,10 @@ function climb(pts){
   for(const e of ele){ if(e>ref+3){ up+=e-ref; ref=e; } else if(e<ref-3) ref=e; }
   return Math.round(up);
 }
-const routeInfo = r => `${kmText(r)} km`+(r.up!=null?` · ↑ ${r.up} m`:"")+(r.lights!=null?` · 🚦 ${r.lights}`:"");
+const routeInfo = r => `${kmText(r)} km`+(r.up!=null?`\u2003↑ ${r.up} m`:"")+(r.lights!=null?`\u2003🚦 ${r.lights}`:"");
 const latlon = r => r.pts.map(p=>[p.lat,p.lon]);
 function renderStats(){
-  const two=S.routes.length>1, sep='<span class="sep"> · </span>';
+  const two=S.routes.length>1, sep='<span class="sep"></span>';
   const lights=r=> r.lights!=null ? `${sep}🚦 ${r.lights}` : SIG.error ? `${sep}<button type="button" class="retry" data-sigretry title="${esc(SIG.error)}">🚦 Try again</button>` : `${sep}🚦 …`;
   const line=r=>`${kmText(r)} km`+(r.up!=null?`${sep}↑ ${r.up} m`:"")+lights(r);
   $("routecard").classList.toggle("two", two);
@@ -745,7 +745,7 @@ function renderPickList(){
   box.innerHTML = !LIB.routes.length ? `<p class="picknone">No saved routes yet.</p>` : !rs.length ? `<p class="picknone">No saved routes in this range.</p>` :
     rs.map(r=>{ const same=!!mainC && sameRoute(mainC, r);
       return `<button type="button" class="pick" data-pick="${r.id}" ${same?"disabled":""}><div class="thumb" data-thumb="${r.id}">${routeSVG(r.pts)}</div>
-        <span><b>${esc(r.name)}</b><small>${r.km.toFixed(1)} km${r.lights!=null?` · 🚦 ${r.lights}`:""}${same?" · this post":""}</small></span></button>`; }).join("");
+        <span><b>${esc(r.name)}</b><small>${r.km.toFixed(1)} km${r.lights!=null?`\u2003🚦 ${r.lights}`:""}${same?", this post":""}</small></span></button>`; }).join("");
   queueThumbs(rs);
 }
 function openSecondSheet(){
@@ -903,7 +903,7 @@ function countLights(pts){
   for(const s of hits){ const g=groups.find(g=>Math.hypot((g[1]-s[1])*k,(g[0]-s[0])*m)<40); if(!g) groups.push(s); }
   return groups.length;
 }
-function lightsText(r){ if(r.lights==null && SIG.pts) r.lights=countLights(r.pts); return r.lights==null?"":` · 🚦 ${r.lights}`; }
+function lightsText(r){ if(r.lights==null && SIG.pts) r.lights=countLights(r.pts); return r.lights==null?"":`\u2003🚦 ${r.lights}`; }
 /* Saved routes keep their count in the library; only routes without one are counted, once, and saved back. */
 async function fillMissingLights(){
   const missing=(LIB.routes||[]).filter(r=>r.lights==null); if(!missing.length) return;
@@ -1029,7 +1029,7 @@ function clearSuggestions(){
 }
 function renderSuggestions(){
   $("suglist").innerHTML=(SUG.list||[]).map(r=>`<article class="rcard"><div class="thumb" data-thumb="${r.id}">${routeSVG(r.pts)}</div>
-    <div><span class="km">${r.km.toFixed(1)} km${r.up!=null?` · ↑ ${r.up} m`:""}<span class="lights" data-lights="${r.id}">${lightsText(r)}</span></span><h3>${esc(r.name)}</h3>
+    <div><span class="km">${r.km.toFixed(1)} km${r.up!=null?`\u2003↑ ${r.up} m`:""}<span class="lights" data-lights="${r.id}">${lightsText(r)}</span></span><h3>${esc(r.name)}</h3>
       <div class="btns"><button type="button" class="btn" data-suse="${r.id}">Use</button>
         <button type="button" class="btn ghost" data-sgpx="${r.id}" aria-label="Download GPX"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg><span>GPX</span></button>
         ${LIB.canEdit?`<button type="button" class="btn ghost" data-ssave="${r.id}" aria-label="Save ${esc(r.name)} to the route library">Save</button>`:""}</div></div></article>`).join("");
@@ -1060,7 +1060,7 @@ function renderRoutes(){
   const list=$("routelist"); if(!LIB.routes) return;
   const all=LIB.routes;
   $("libhead").classList.toggle("hidden", !all.length);
-  $("libtitle").textContent=`Saved routes · ${all.length}`;
+  $("libtitle").textContent=`Saved routes (${all.length})`;
   $("libfilter").classList.toggle("hidden", all.length<6);           // filters only once the list is long
   if(all.length<6) LIB.filter="all";
   $("libfilter").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.v===(LIB.filter||"all"))));
@@ -1070,8 +1070,8 @@ function renderRoutes(){
   if(!rs.length){ list.innerHTML=`<p class="empty">No saved routes in this range.</p>`; return; }
   list.innerHTML=rs.map(r=>{ const when=r.date?`Run on ${niceDate(r.date)} ${r.date.slice(0,4)}`:"";
     return `<article class="rcard" data-id="${r.id}"><div class="thumb" data-thumb="${r.id}">${routeSVG(r.pts)}</div>
-      <div><span class="km">${r.km.toFixed(1)} km${r.up!=null?` · ↑ ${r.up} m`:""}<span class="lights" data-lights="${r.id}">${lightsText(r)}</span></span><h3>${esc(r.name)}</h3>
-        <p class="meta">${[when, r.addedBy?`added by ${esc(r.addedBy)}`:""].filter(Boolean).join(" · ")}</p>
+      <div><span class="km">${r.km.toFixed(1)} km${r.up!=null?`\u2003↑ ${r.up} m`:""}<span class="lights" data-lights="${r.id}">${lightsText(r)}</span></span><h3>${esc(r.name)}</h3>
+        <p class="meta">${[when, r.addedBy?`added by ${esc(r.addedBy)}`:""].filter(Boolean).join(", ")}</p>
         <div class="btns"><button type="button" class="btn" data-use="${r.id}" aria-label="Use ${esc(r.name)} for a route post">Use</button>
           <button type="button" class="btn ghost" data-gpx="${r.id}" aria-label="Download GPX"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg><span>GPX</span></button>
           ${LIB.canEdit?`<button type="button" class="btn ghost" data-edit="${r.id}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M14 6l4 4"/></svg><span>Edit</span></button>`:""}</div></div>
@@ -1180,7 +1180,7 @@ function initRoutes(){
       try{ const r=await readRoute(f); await addToLibrary([r], cleanTitle(r.name)||cleanTitle(f.name), "", $("adddup"), st); if(st.textContent) notes.push(st.textContent.replace(/\.$/,"")); }
       catch(err){ notes.push(`${f.name}: ${err.message||err}`); }
     }
-    st.textContent=notes.join(" · ")+(notes.length?".":""); const bad=notes.some(n=>/:/.test(n)); st.classList.toggle("warn", bad);
+    st.textContent=notes.join(". ")+(notes.length?".":""); const bad=notes.some(n=>/:/.test(n)); st.classList.toggle("warn", bad);
     if(!bad){ const t=st.textContent; setTimeout(()=>{ if(st.textContent===t) st.textContent=""; },5000); } });
 }
 
@@ -1285,7 +1285,7 @@ function renderSchedule(){
     const leadNames=names(r.leads);
     const past=r.date<SCH.today, editable=!!me && !past;
     // bottom line (no lead yet / last change by); ✎ Edit sits at its right, or after the names when there's no bottom line
-    const meta=[r.leads.length?"":"No lead yet", r.changedBy?`last change by ${esc(r.changedBy)}`:""].filter(Boolean).join(" · ");
+    const meta=[r.leads.length?"":"No lead yet", r.changedBy?`last change by ${esc(r.changedBy)}`:""].filter(Boolean).join(", ");
     const EDIT=`<button type="button" class="editbtn" data-editrun aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M14 6l4 4"/></svg><span>Edit</span></button>`;
     return `<article class="run ${r===nxt?"next":""} ${r.cancelled?"cancelled":""}" data-date="${r.date}">${r===nxt?'<span class="nexttab">Next run</span>':""}
       <div class="run-head">
@@ -1332,8 +1332,8 @@ function renderHistory(){
     const d=new Date(r.date+"T12:00:00"), m=`${MONTHS_LONG[d.getMonth()]} ${d.getFullYear()}`;
     if(m!==month){ month=m; html+=`<h3 class="hist-month">${m}</h3>`; }
     const n=D.captains.filter(c=>["yes","lead"].includes(stateOf(r,c.id))).length;
-    html+=`<div class="hist-run ${r.cancelled?"cancelled":""}"><span class="d">${niceDate(r.date)} · ${esc(r.time)}</span>
-      <span class="x">${r.cancelled?`Cancelled${r.leads.length?` (${esc(names(r.leads))} was to lead)`:""}`:`${r.leads.length?`Led by ${esc(names(r.leads))} · `:""}${n} captain${n===1?"":"s"}`}${r.note?`<br>${esc(r.note)}`:""}</span></div>`;
+    html+=`<div class="hist-run ${r.cancelled?"cancelled":""}"><span class="d">${niceDate(r.date)}, ${esc(r.time)}</span>
+      <span class="x">${r.cancelled?`Cancelled${r.leads.length?` (${esc(names(r.leads))} was to lead)`:""}`:`${r.leads.length?`Led by ${esc(names(r.leads))}, `:""}${n} captain${n===1?"":"s"}`}${r.note?`<br>${esc(r.note)}`:""}</span></div>`;
   }
   $("history").innerHTML=html;
 }
@@ -1348,7 +1348,7 @@ function openPicker(btn, date, id){
   try{ localStorage.setItem("mrc-tapped","1"); }catch(e){} $("taphint").classList.add("hidden");
   const r=runOn(date), c=captain(id), box=$("statepick"); if(!r||!c) return;
   const cur=stateOf(r,id);
-  box.innerHTML=`<p class="sp-h">${esc(c.name)} · ${niceDate(date)}</p><div class="sp-opts">`+
+  box.innerHTML=`<p class="sp-h">${esc(c.name)}, ${niceDate(date)}</p><div class="sp-opts">`+
     PICK.map(([st,label])=>`<button type="button" class="${st}" data-state="${st}" aria-pressed="${st===cur}">${label}</button>`).join("")+`</div>`;
   box.dataset.date=date; box.dataset.cap=id; box.classList.remove("hidden");
   const b=btn.getBoundingClientRect(), w=box.offsetWidth, h=box.offsetHeight;
@@ -1553,7 +1553,7 @@ function init(){
 function fillFromSchedule(onLoad){
   const n=nextRun();
   const hint=$("nextrun-hint");
-  if(n){ const l=names(n.leads); hint.textContent=`Next run: ${niceDate(n.date)}, ${n.time}${l?` · led by ${l}`:" · no lead picked yet"}`; } else hint.textContent="";
+  if(n){ const l=names(n.leads); hint.textContent=`Next run: ${niceDate(n.date)}, ${n.time}${l?`, led by ${l}`:", no lead picked yet"}`; } else hint.textContent="";
   if(onLoad && n) $("date").value=n.date;
 }
 
