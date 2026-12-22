@@ -53,6 +53,21 @@ try:
         pg.click('[data-dir="0"]'); pg.wait_for_timeout(800)
         check(pg.evaluate("S.routes[0].dir") == 0 and pg.get_attribute('[data-dir="0"]', "aria-pressed") == "false", "⇄ three times: off")
 
+        # the new arrows are Kate's only: others, and Kate viewing as someone else, get the chevrons
+        check(not pg.evaluate("newArrows()"), "new arrows off for everyone but Kate")
+        pg.evaluate("IS_OWNER=true"); check(pg.evaluate("newArrows()"), "new arrows on for Kate")
+        for v in ("captain", "guest"):
+            check(pg.evaluate("v=>{ localStorage.setItem('mrc-view',v); const n=newArrows(); localStorage.removeItem('mrc-view'); return n; }", v) is False, f"viewing as {v}: chevrons")
+        # arrowheads are placed per loop: [heads, laps] for each arrow, and none sits on the start dot
+        for f, want in (("two-loops", [[1, 1], [2, 1]]), ("two-laps", [[1, 2], [1, 1]]), ("out-and-back", [[1, 1]]), ("sample2", [[1, 1]])):
+            gpx = open(os.path.join(ROOT, "test", f + ".gpx")).read()
+            for d in (1, 2):
+                got = pg.evaluate("""([gpx,d])=>{ const keep=S.routes, r=routeFromText(gpx,""); r.dir=d; S.routes=[r]; prepareRoute(); draw();
+                    const a=S.arrows.map(m=>[m.heads,m.laps]); S.routes=keep; prepareRoute(); draw(); return a; }""", [gpx, d])
+                check(got == want, f"arrows on {f}, direction {d}: {got}")
+
+        pg.evaluate("IS_OWNER=false; draw()")
+
         # every text item: drag it, then two fingers to turn (past 45°) and resize; map stays put
         pg.evaluate("document.getElementById('cv').scrollIntoView({block:'start'})"); pg.wait_for_timeout(200)
         check(pg.locator("#beersize, #beerrot").count() == 0, "no size/angle sliders any more")

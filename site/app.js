@@ -258,12 +258,85 @@ function strokeRoute(px, w, color){
   ctx.save(); ctx.lineJoin="round"; ctx.lineCap="round"; ctx.lineWidth=w; ctx.strokeStyle=color;
   ctx.beginPath(); px.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y)); ctx.stroke(); ctx.restore();
 }
-/* Direction (⇄): dir 1 = as recorded, 2 = reversed. The route starts with a circle and three chevrons
-   (›››) in the route colour, then the line carries on. Sizes follow the line width. */
+/* Direction (⇄): dir 1 = as recorded, 2 = reversed. For now only Kate sees the new arrows (newArrows());
+   everyone else gets a circle and three chevrons at the start (strokeWithChevrons()).
+   New arrows: a dot marks the start, and arrowheads sit on the
+   unbroken line where they help: planArrows() works out the loops and picks clear spots.
+   Sizes follow the line width. */
 function alongLine(px){ const c=[0]; for(let i=1;i<px.length;i++) c.push(c[i-1]+Math.hypot(px[i].x-px[i-1].x, px[i].y-px[i-1].y)); return c; }
 function pointAt(px, c, d){ let i=1; while(i<px.length-1 && c[i]<d) i++;
   const a=px[i-1], b=px[i], t=c[i]>c[i-1] ? Math.min(1,Math.max(0,(d-c[i-1])/(c[i]-c[i-1]))) : 0; return {x:a.x+(b.x-a.x)*t, y:a.y+(b.y-a.y)*t, i}; }
-function strokeWithStart(px, w, color, dir){
+/* Points every `step` along the line, each with the direction of travel there. */
+function samplesAlong(px, step){
+  const c=alongLine(px), n=Math.max(2,Math.round(c[c.length-1]/step)), out=[];
+  for(let i=0,k=1;i<=n;i++){ const d=c[c.length-1]*i/n; while(k<px.length-1 && c[k]<d) k++;
+    const a=px[k-1], b=px[k], L=(c[k]-c[k-1])||1, t=Math.min(1,Math.max(0,(d-c[k-1])/L));
+    out.push({x:a.x+(b.x-a.x)*t, y:a.y+(b.y-a.y)*t, ux:(b.x-a.x)/L, uy:(b.y-a.y)/L}); }
+  return out;
+}
+/* Which loops does the route run? Walk along it; each time it comes back to a place it passed before, that
+   closes a loop, which is then taken out of the walk. Returns {loops:[{ids, laps}], out}: a loop run again
+   on the same streets in the same direction counts as another lap; `out` = the way out of a stretch
+   that is run there and back. ids are positions in q. */
+function findLoops(q, step, tol){
+  const n=q.length, gap=Math.ceil(6*tol/step), near=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)<tol;
+  const found=[], walk=[];
+  const close=(ids)=>{ // a real loop has room inside; a street run there and back doesn't
+    let area=0; ids.forEach((id,k)=>{ const a=q[id], b=q[ids[(k+1)%ids.length]]; area+=a.x*b.y-b.x*a.y; });
+    if(Math.abs(area)/2/(ids.length*step)>1.2*tol) found.push(ids); };
+  for(let i=0;i<n;i++){
+    let j=0; const last=walk.length-gap; while(j<last && !near(q[walk[j]],q[i])) j++;
+    if(j<last){ while(j+1<last && Math.hypot(q[walk[j+1]].x-q[i].x,q[walk[j+1]].y-q[i].y)<Math.hypot(q[walk[j]].x-q[i].x,q[walk[j]].y-q[i].y)) j++;
+      close(walk.splice(j+1)); }
+    walk.push(i);
+  }
+  // recorded from the bar to nearly the bar: still a loop
+  if(walk.length>0.2*n && Math.hypot(q[0].x-q[n-1].x,q[0].y-q[n-1].y)<0.1*walk.length*step) close(walk.slice());
+  const loops=[];
+  for(const ids of found.filter(ids=>ids.length>=0.2*n)){            // small extra loops (a bobble, a block) need no arrow
+    const same=loops.find(l=>Math.abs(l.ids.length-ids.length)<0.25*l.ids.length &&
+      ids.filter(a=>l.ids.some(b=>near(q[a],q[b]) && q[a].ux*q[b].ux+q[a].uy*q[b].uy>0.5)).length>0.75*ids.length);
+    if(same){ same.laps++; ids.forEach(id=>same.all.add(id)); } else loops.push({ids, laps:1, all:new Set(ids)});
+  }
+  // longest stretch that is run again later the other way
+  const inLoop=new Set(loops.flatMap(l=>[...l.all])); let out=[], run=[];
+  for(let i=0;i<=n;i++){
+    let back=false; if(i<n && !inLoop.has(i)) for(let j=i+gap;j<n && !back;j++) back=near(q[i],q[j]) && q[i].ux*q[j].ux+q[i].uy*q[j].uy<-0.5;
+    if(back) run.push(i); else { if(run.length>out.length) out=run; run=[]; }
+  }
+  return {loops, out};
+}
+/* Where the arrowheads go: [{x,y,ang,heads,laps}]. First loop one head, second loop two, and so on;
+   a loop run more than once gets "2x". A spot is good when the line is straight there, no other part of
+   the route is close (so it's clear which part is meant), and it comes early in the loop. */
+function planArrows(px, w, others, tol, W, H){
+  const step=w/2, q=samplesAlong(px, step), n=q.length, {loops, out}=findLoops(q, step, tol);
+  const others2=others.flatMap(o=>samplesAlong(o, w));
+  const pick=(ids, own, heads, laps)=>{
+    const half=Math.ceil((3+heads*1.3)*w/step); let best=null;
+    for(let k=half;k<ids.length-half;k++){
+      const i=ids[k], p=q[i]; if(ids[k+half]-ids[k-half]!==2*half) continue;     // not across a cut-out loop
+      const a=q[ids[k-half]], b=q[ids[k+half]], ang=Math.atan2(b.y-a.y,b.x-a.x), L=Math.hypot(b.x-a.x,b.y-a.y)/(2*half*step);
+      const edge=Math.min(p.x,p.y,W-p.x,H-p.y); if(edge<4*w) continue;           // must be in the picture
+      if(Math.hypot(p.x-q[0].x,p.y-q[0].y)<(8+heads)*w) continue;                 // not on the start dot
+      let clear=8*w;
+      for(let j=0;j<n;j++) if(Math.abs(j-i)>half*2+6 && !own.has(j)) clear=Math.min(clear,Math.hypot(p.x-q[j].x,p.y-q[j].y));
+      for(const o of others2) clear=Math.min(clear,Math.hypot(p.x-o.x,p.y-o.y));
+      for(const j of ids) if(Math.abs(j-i)>half*2+6) clear=Math.min(clear,Math.hypot(p.x-q[j].x,p.y-q[j].y));
+      const score=Math.min(clear/w,8) - 60*(1-L) - 4*k/ids.length;
+      if(!best || score>best.score) best={x:p.x, y:p.y, ang, heads, laps, score};
+    }
+    return best;
+  };
+  const marks=loops.map((l,k)=>pick(l.ids, l.all, Math.min(k+1,3), l.laps));
+  if(out.length*step>12*w || !loops.length){
+    const ids=out.length*step>12*w ? out : q.map((_,i)=>i), all=new Set(q.map((_,i)=>i));
+    marks.push(pick(ids, all, 1, 1));                                             // there and back, or one way
+  }
+  return marks.filter(Boolean);
+}
+/* Everyone but Kate: the route starts with a circle and three chevrons (›››), then the line carries on. */
+function strokeWithChevrons(px, w, color, dir){
   if(!dir || px.length<2) return strokeRoute(px, w, color);
   const p=dir===2 ? px.slice().reverse() : px, c=alongLine(p), L=c[c.length-1];
   const r=1.9*w, len=2.6*w, pitch=3*w, first=r+0.9*w, rest=first+2*pitch+len+w, h=2*w;
@@ -292,6 +365,35 @@ function strokeWithStart(px, w, color, dir){
     ctx.save(); ctx.translate(o.x+ux*s0, o.y+uy*s0); ctx.rotate(ang); ctx.beginPath();
     ctx.moveTo(0,-h); ctx.lineTo(t,-h); ctx.lineTo(len,0); ctx.lineTo(t,h); ctx.lineTo(0,h); ctx.lineTo(len-t,0); ctx.closePath(); ctx.fill(); ctx.restore(); }
   ctx.restore();
+}
+const newArrows = () => IS_OWNER && viewAs()==="me";
+function strokeWithStart(px, w, color, dir, others=[], W=cv.width, H=cv.height){
+  if(!newArrows()) return strokeWithChevrons(px, w, color, dir);
+  strokeRoute(px, w, color);
+  if(!dir || px.length<2) return;
+  const p=dir===2 ? px.slice().reverse() : px;
+  if(alongLine(p).pop()<40*w) return;                                             // too short for arrows: plain line
+  const m=S.view && S.routes[0] ? 15*S.view.scale/metresPerUnit(S.routes[0].pts[0].lat) : 0;
+  const marks=planArrows(p, w, others, Math.min(Math.max(1.3*w, m), 3*w), W, H), h=2.2*w, gap=2.6*w;
+  ctx.save(); ctx.fillStyle=ctx.strokeStyle=color; ctx.lineWidth=w; ctx.lineCap="round"; ctx.lineJoin="miter";
+  ctx.beginPath(); ctx.arc(p[0].x, p[0].y, 1.9*w, 0, 2*Math.PI); ctx.fill();
+  for(const a of marks){
+    ctx.save(); ctx.translate(a.x,a.y); ctx.rotate(a.ang); ctx.beginPath();
+    for(let k=0;k<a.heads;k++){ const x=h/2+((a.heads-1)/2-k)*gap; ctx.moveTo(x-h,-h); ctx.lineTo(x,0); ctx.lineTo(x-h,h); }
+    ctx.stroke(); ctx.restore();
+    if(a.laps>1){ // "2x" beside the arrow, on the side with more room
+      const size=7*w, spots=[1,-1].map(s=>({x:a.x-Math.sin(a.ang)*s*6.5*w, y:a.y+Math.cos(a.ang)*s*6.5*w}));
+      const room=c=>Math.min(distToLine(c,p), c.x-4*w, W-4*w-c.x, c.y-4*w, H-4*w-c.y);
+      const c=room(spots[0])>room(spots[1])+w ? spots[0] : room(spots[1])>room(spots[0])+w ? spots[1] : outsideOf(p,spots);
+      drawMW(a.laps+"X", c.x, c.y-size*0.55, size);
+    }
+  }
+  ctx.restore(); S.arrows=marks;
+}
+/* Of two spots on either side of the line, the one further from the middle of the route. */
+function outsideOf(p, spots){
+  const mx=p.reduce((s,q)=>s+q.x,0)/p.length, my=p.reduce((s,q)=>s+q.y,0)/p.length, d=c=>Math.hypot(c.x-mx,c.y-my);
+  return d(spots[0])>d(spots[1]) ? spots[0] : spots[1];
 }
 /* MikkelWind has no Ä Ö Ü (and no accented capitals), and its ä ö ü have no dots. So letters
    with marks are drawn as the plain letter, plus dots made from the font's own full stop
@@ -490,7 +592,7 @@ function draw(){
     const long=S.routes[0].total>=S.routes[1].total?0:1, short=1-long;
     const tol=Math.max(S.width*1.3, 15*V.scale/metresPerUnit(S.routes[0].pts[0].lat));
     const [a,b]=sideBySide(lines[long], lines[short], S.width, tol);
-    strokeWithStart(a, S.width, routeColor(long), S.routes[long].dir); strokeWithStart(b, S.width, routeColor(short), S.routes[short].dir); S.drawn=[a,b];
+    strokeWithStart(a, S.width, routeColor(long), S.routes[long].dir, [b]); strokeWithStart(b, S.width, routeColor(short), S.routes[short].dir, [a]); S.drawn=[a,b];
   } else { lines.forEach((px,i)=>strokeWithStart(px, S.width, routeColor(i), S.routes[i].dir)); S.drawn=lines; }
   if(S.fmt!=="route") drawText(F,W,H);
   if(S.guides && S.fmt!=="route"){ // centre guide lines while text sticks to them (preview only)
@@ -1096,6 +1198,7 @@ function runOn(date){ return SCH.data ? SCH.data.runs.find(r=>r.date===date) : n
 const OWNER_ONLY = [
   "Who last changed a run (Schedule)",
   "This View as switch",
+  "The new direction arrows (⇄) on a route post",
 ];
 let IS_OWNER=false;
 const viewAs = () => { try{ return localStorage.getItem("mrc-view")||"me"; }catch(e){ return "me"; } };   // only Kate can set it
@@ -1138,7 +1241,7 @@ async function schedCall(path, body){
     const r=await fetch(path, body ? {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify(body), credentials:"include"} : {credentials:"include", cache:"no-store"});
     const j=await r.json().catch(()=>({error:"The schedule isn’t available here."}));
     if(!r.ok) throw new Error(j.error||"Something went wrong.");
-    SCH.data=asViewed(j); st.textContent=""; renderSchedule(); fillFromSchedule(false); renderOwnerMenu();
+    SCH.data=asViewed(j); st.textContent=""; renderSchedule(); fillFromSchedule(false); renderOwnerMenu(); scheduleDraw();
     return true;
   }catch(e){ st.textContent=e.message||String(e); st.classList.add("warn"); return false; }
 }
