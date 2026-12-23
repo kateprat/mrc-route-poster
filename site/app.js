@@ -258,9 +258,7 @@ function strokeRoute(px, w, color){
   ctx.save(); ctx.lineJoin="round"; ctx.lineCap="round"; ctx.lineWidth=w; ctx.strokeStyle=color;
   ctx.beginPath(); px.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y)); ctx.stroke(); ctx.restore();
 }
-/* Direction (⇄): dir 1 = as recorded, 2 = reversed. For now only Kate sees the new arrows (newArrows());
-   everyone else gets a circle and three chevrons at the start (strokeWithChevrons()).
-   New arrows: a dot marks the start, and arrowheads sit on the
+/* Direction (⇄): dir 1 = as recorded, 2 = reversed. A dot marks the start, and arrowheads sit on the
    unbroken line where they help: planArrows() works out the loops and picks clear spots.
    Sizes follow the line width. */
 function alongLine(px){ const c=[0]; for(let i=1;i<px.length;i++) c.push(c[i-1]+Math.hypot(px[i].x-px[i-1].x, px[i].y-px[i-1].y)); return c; }
@@ -335,40 +333,7 @@ function planArrows(px, w, others, tol, W, H){
   }
   return marks.filter(Boolean);
 }
-/* Everyone but Kate: the route starts with a circle and three chevrons (›››), then the line carries on. */
-function strokeWithChevrons(px, w, color, dir){
-  if(!dir || px.length<2) return strokeRoute(px, w, color);
-  const p=dir===2 ? px.slice().reverse() : px, c=alongLine(p), L=c[c.length-1];
-  const r=1.9*w, len=2.6*w, pitch=3*w, first=r+0.9*w, rest=first+2*pitch+len+w, h=2*w;
-  if(L<rest*3) return strokeRoute(px, w, color);                     // too short to fit the start: plain line
-  // the chevrons point straight from the bar to where the route is first `rest` away from it,
-  // so a GPS wiggle at the bar doesn't twist them
-  const o=p[0], dist=pt=>Math.hypot(pt.x-o.x, pt.y-o.y);
-  let j=1; while(j<p.length && dist(p[j])<rest) j++;
-  if(j>=p.length-1) return strokeRoute(px, w, color);
-  const d0=dist(p[j-1]), d1=dist(p[j]), f=d1>d0 ? (rest-d0)/(d1-d0) : 1;
-  const E={x:p[j-1].x+(p[j].x-p[j-1].x)*f, y:p[j-1].y+(p[j].y-p[j-1].y)*f};
-  const ux=(E.x-o.x)/rest, uy=(E.y-o.y)/rest, ang=Math.atan2(uy,ux);
-  // the way back to the bar stops just before it would run over the circle and chevrons
-  let end=p.length-1; const keep=h+0.8*w;
-  const near=pt=>distToLine(pt,[o,E])<keep;
-  while(end>j && near(p[end])) end--;
-  const tail=p.slice(j, end+1);
-  if(end<p.length-1){ const A=p[end], B=p[end+1]; let lo=0, hi=1;          // run on until just before the start
-    for(let k=0;k<20;k++){ const m=(lo+hi)/2; if(near({x:A.x+(B.x-A.x)*m, y:A.y+(B.y-A.y)*m})) hi=m; else lo=m; }
-    tail.push({x:A.x+(B.x-A.x)*lo, y:A.y+(B.y-A.y)*lo}); }
-  strokeRoute([E, ...tail], w, color);
-  ctx.save(); ctx.fillStyle=color;
-  ctx.beginPath(); ctx.arc(o.x, o.y, r, 0, 2*Math.PI); ctx.fill();
-  const t=1.3*w;
-  for(let k=0;k<3;k++){ const s0=first+k*pitch;
-    ctx.save(); ctx.translate(o.x+ux*s0, o.y+uy*s0); ctx.rotate(ang); ctx.beginPath();
-    ctx.moveTo(0,-h); ctx.lineTo(t,-h); ctx.lineTo(len,0); ctx.lineTo(t,h); ctx.lineTo(0,h); ctx.lineTo(len-t,0); ctx.closePath(); ctx.fill(); ctx.restore(); }
-  ctx.restore();
-}
-const newArrows = () => IS_OWNER && viewAs()==="me";
 function strokeWithStart(px, w, color, dir, others=[], W=cv.width, H=cv.height){
-  if(!newArrows()) return strokeWithChevrons(px, w, color, dir);
   strokeRoute(px, w, color);
   if(!dir || px.length<2) return;
   const p=dir===2 ? px.slice().reverse() : px;
@@ -1198,7 +1163,6 @@ function runOn(date){ return SCH.data ? SCH.data.runs.find(r=>r.date===date) : n
 const OWNER_ONLY = [
   "Who last changed a run (Schedule)",
   "This View as switch",
-  "The new direction arrows (⇄) on a route post",
 ];
 let IS_OWNER=false;
 const viewAs = () => { try{ return localStorage.getItem("mrc-view")||"me"; }catch(e){ return "me"; } };   // only Kate can set it
@@ -1241,7 +1205,7 @@ async function schedCall(path, body){
     const r=await fetch(path, body ? {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify(body), credentials:"include"} : {credentials:"include", cache:"no-store"});
     const j=await r.json().catch(()=>({error:"The schedule isn’t available here."}));
     if(!r.ok) throw new Error(j.error||"Something went wrong.");
-    SCH.data=asViewed(j); st.textContent=""; renderSchedule(); fillFromSchedule(false); renderOwnerMenu(); scheduleDraw();
+    SCH.data=asViewed(j); st.textContent=""; renderSchedule(); fillFromSchedule(false); renderOwnerMenu();
     return true;
   }catch(e){ st.textContent=e.message||String(e); st.classList.add("warn"); return false; }
 }
